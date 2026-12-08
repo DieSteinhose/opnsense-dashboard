@@ -13,7 +13,6 @@ export class Collector extends EventEmitter {
   constructor({ client, store, classifier, dns, config, log = console }) {
     super();
     Object.assign(this, { client, store, classifier, dns, config, log });
-    this.wan = new Set(config.wanInterfaces);
     this.ifaces = new Map(); // key -> {key, name, wan, rxBps, txBps, last}
     this.live = []; // [{ts, rx, tx, ifaces: {key: [rx, tx]}}]  (bits per second, WAN aggregated in rx/tx)
     this.localNets = new CidrSet(config.localNets);
@@ -268,7 +267,7 @@ export class Collector extends EventEmitter {
       if (!Number.isFinite(rxB) || !Number.isFinite(txB)) continue;
       let entry = this.ifaces.get(key);
       if (!entry) {
-        entry = { key, name: it.name || key, wan: this.wan.has(key), rxBps: 0, txBps: 0, last: null };
+        entry = { key, name: it.name || key, wan: false, rxBps: 0, txBps: 0, last: null };
         this.ifaces.set(key, entry);
       }
       entry.name = it.name || key;
@@ -281,13 +280,15 @@ export class Collector extends EventEmitter {
           entry.txBps = (dTx * 8) / dt;
           writes.push([key, dRx, dTx]);
           point.ifaces[key] = [entry.rxBps, entry.txBps];
-          if (entry.wan) {
-            point.rx += entry.rxBps;
-            point.tx += entry.txBps;
-          }
         }
       }
       entry.last = { ts: now, rx: rxB, tx: txB };
+    }
+    this.resolveWan();
+    for (const [key, [rx, tx]] of Object.entries(point.ifaces)) {
+      if (!this.ifaces.get(key)?.wan) continue;
+      point.rx += rx;
+      point.tx += tx;
     }
     if (writes.length) {
       this.store.tx(() => writes.forEach(([k, rx, tx]) => this.store.addTraffic(ts, k, rx, tx)));
@@ -295,6 +296,30 @@ export class Collector extends EventEmitter {
       if (this.live.length > LIVE_POINTS) this.live.shift();
       this.emit('tick', point);
     }
+  }
+
+  // WAN_INTERFACES takes interface keys (wan, opt7) or descriptions (WAN5G, "WAN 5G");
+  // a key match wins, descriptions are compared without case, spaces and punctuation
+  resolveWan() {
+    const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const wan = new Set();
+    const unmatched = [];
+    for (const want of this.config.wanInterfaces) {
+      if (this.ifaces.has(want)) {
+        wan.add(want);
+        continue;
+      }
+      const hits = [...this.ifaces.values()].filter((i) => norm(i.name) === norm(want) || norm(i.key) === norm(want));
+      hits.forEach((i) => wan.add(i.key));
+      if (!hits.length) unmatched.push(want);
+    }
+    for (const i of this.ifaces.values()) i.wan = wan.has(i.key);
+    if (unmatched.length && this.ifaces.size) {
+      const known = [...this.ifaces.values()].map((i) => (norm(i.name) === norm(i.key) ? i.key : `${i.key} (${i.name})`)).join(', ');
+      const error = `WAN_INTERFACES: ${unmatched.join(', ')} not found, interfaces: ${known}`;
+      if (this.health.wanConfig?.error !== error) this.log.warn(`[collector] ${error}`);
+      this.health.wanConfig = { ok: false, error, ts: Date.now() };
+    } else delete this.health.wanConfig;
   }
 
   // --- pf states -> per service / client / network / destination ------------

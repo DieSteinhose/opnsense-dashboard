@@ -158,3 +158,38 @@ test('gateways are matched to their WAN: from the gateway config, else by the dy
   assert.equal(col.gatewayIface('OPT2'), 'opt2');
   assert.equal(col.gatewayIface('SOMETHING_ELSE'), null);
 });
+
+test('WAN_INTERFACES accepts interface keys and descriptions, and reports entries that match nothing', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'insight-'));
+  const store = new Store(dir);
+  const dns = new DnsMap();
+  const classifier = new Classifier(path.join(ROOT, 'config/services.json'), { dns, asn: null });
+  const counters = { wan: 1000, opt7: 500, lan: 2000 };
+  const client = {
+    interfaceTraffic: async () => ({
+      interfaces: {
+        wan: { name: 'WAN', 'bytes received': String(counters.wan), 'bytes transmitted': '0' },
+        opt7: { name: 'WAN 5G', 'bytes received': String(counters.opt7), 'bytes transmitted': '0' },
+        lan: { name: 'LAN', 'bytes received': String(counters.lan), 'bytes transmitted': '0' },
+      },
+    }),
+  };
+  const warnings = [];
+  const make = (wanInterfaces) => new Collector({ client, store, classifier, dns, config: { ...config, wanInterfaces }, log: { warn: (m) => warnings.push(m), info() {} } });
+  const col = make(['wan', 'wan5g']);
+  await col.pollTraffic();
+  assert.deepEqual([...col.ifaces.values()].filter((i) => i.wan).map((i) => i.key), ['wan', 'opt7']);
+  counters.wan += 1000;
+  counters.opt7 += 1000;
+  counters.lan += 5000;
+  await new Promise((r) => setTimeout(r, 5)); // rates need time between two polls
+  await col.pollTraffic();
+  const last = col.live.at(-1);
+  assert.equal(last.rx, last.ifaces.wan[0] + last.ifaces.opt7[0]); // LAN is not part of the WAN total
+  assert.equal(col.health.wanConfig, undefined);
+
+  const bad = make(['wan', 'wan6g']);
+  await bad.pollTraffic();
+  assert.match(bad.health.wanConfig.error, /wan6g not found, interfaces: wan, opt7 \(WAN 5G\), lan/);
+  assert.equal(warnings.length, 1);
+});

@@ -2,15 +2,26 @@
 
 [![Docker image](https://github.com/DieSteinhose/opnsense-dashboard/actions/workflows/docker.yml/badge.svg)](https://github.com/DieSteinhose/opnsense-dashboard/actions/workflows/docker.yml)
 
-A statistics dashboard for OPNsense in the style of the UniFi Network dashboard: live throughput, daily trend, and above all **where** your traffic goes, broken down by service (Steam, Usenet, YouTube, Netflix, ...), category, client, network (ASN) and country. Dark mode is the default, light mode is one click away. The UI is available in English and German.
+A statistics dashboard for OPNsense in the style of the UniFi Network dashboard: live throughput, daily trend, and above all **where** your traffic goes, broken down by service (Steam, Usenet, YouTube, Netflix, ...), category, client, network (ASN) and country. Dark mode is the default, light mode is one click away. The UI is available in English and German. Got a second uplink? The optional **multi-WAN view** shows how much each WAN carries.
 
-![Screenshot (demo data)](docs/screenshot.jpg)
+![Screenshot (demo data, two WANs)](docs/screenshot.jpg)
+
+### Optional: multi-WAN
+
+List more than one WAN, e.g. `WAN_INTERFACES=wan,WAN5G`, and the dashboard shows
+
+- the total download and upload of all WANs, and below it each WAN's current rate and share, live every 2 s
+- latency, packet loss and status per WAN (the overall status turns "degraded" when one WAN fails, "offline" only when all do)
+- a **Traffic per WAN** card: how the volume of the selected time range (1 h to 30 days) was split between the WANs, for download and upload
+
+It works for failover and load balancing alike, with any number of WANs. Because every interface's traffic is stored anyway, the split also covers the time before you switched it on. With a single WAN the dashboard looks as before.
 
 ## What it shows
 
 | Section | Source in OPNsense |
 |---|---|
 | Live throughput of the WAN and all interfaces (every 2 s) | `diagnostics/traffic/interface` (interface byte counters) |
+| Multi-WAN: rate, volume and share per WAN (optional) | the same interface counters |
 | Today / yesterday, history from 1 h to 30 days, daily trend | the same counters, aggregated locally in SQLite (minutes for 7 days, hours for 400 days) |
 | Top services, categories, clients, networks, countries, destinations | `diagnostics/firewall/query_states` (pf states with per-connection byte counters) |
 | IP → domain (e.g. `cache2-fra1.steamcontent.com`) | `unbound/diagnostics/dumpcache` (Unbound DNS cache, CNAME chains included) |
@@ -96,7 +107,7 @@ The dashboard needs an API key of a dedicated user with these privileges: `Repor
 | `OPNSENSE_URL` | | e.g. `https://192.168.1.1` |
 | `OPNSENSE_KEY` / `OPNSENSE_SECRET` | | API key |
 | `OPNSENSE_INSECURE` | `true` | accept a self-signed certificate; setting `OPNSENSE_CA` is better |
-| `WAN_INTERFACES` | `wan` | OPNsense interface keys of the WANs, comma separated; with more than one the dashboard also shows each WAN's share |
+| `WAN_INTERFACES` | `wan` | the WAN interface(s), comma separated: OPNsense key (`wan`, `opt7`) or description (`WAN5G`). With more than one, the multi-WAN view is switched on |
 | `LOCAL_NETS` | auto | additional local networks (CIDR) |
 | `ASN_LOOKUP` | `true` | load the iptoasn.com database |
 | `POLL_STATES_MS` | `15000` | state poll interval |

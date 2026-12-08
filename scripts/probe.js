@@ -32,7 +32,11 @@ await check('interfaceTraffic', () => client.interfaceTraffic(), (r) => {
   const ifs = r?.interfaces || {};
   const p = [];
   if (!Object.keys(ifs).length) p.push('no interfaces');
-  for (const w of config.wanInterfaces) if (!ifs[w]) p.push(`WAN key "${w}" not found, keys: ${Object.keys(ifs).join(',')}`);
+  const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  for (const w of config.wanInterfaces) {
+    if (ifs[w] || Object.entries(ifs).some(([k, it]) => norm(k) === norm(w) || norm(it?.name) === norm(w))) continue;
+    p.push(`WAN "${w}" not found, interfaces: ${Object.entries(ifs).map(([k, it]) => `${k} (${it?.name || k})`).join(', ')}`);
+  }
   const first = Object.values(ifs)[0] || {};
   if (!('bytes received' in first)) p.push('field "bytes received" missing');
   return p;
@@ -50,7 +54,8 @@ await check('states', () => client.states(500), (r) => {
   report.statesSample = rows.slice(0, 5);
   return p;
 });
-const lan = Object.keys((await client.interfaceTraffic().catch(() => ({})))?.interfaces || {}).filter((k) => !config.wanInterfaces.includes(k) && !/^lo/.test(k));
+const wanLike = (k, it) => config.wanInterfaces.some((w) => [k, it?.name].some((x) => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, '') === w.toLowerCase().replace(/[^a-z0-9]/g, '')));
+const lan = Object.entries((await client.interfaceTraffic().catch(() => ({})))?.interfaces || {}).filter(([k, it]) => !wanLike(k, it) && !/^lo/.test(k)).map(([k]) => k);
 await check('topTalkers', () => client.topTalkers(lan.slice(0, 2)), (r) => {
   const p = [];
   const recs = Object.values(r || {}).flatMap((x) => x?.records || []);

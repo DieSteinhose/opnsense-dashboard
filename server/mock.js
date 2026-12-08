@@ -118,7 +118,7 @@ function activeFactor(session, idx, tsSec) {
 
 // share of the internet traffic per WAN when more than one is configured (load balancing)
 const WAN_WEIGHTS = [0.68, 0.32, 0.18, 0.1];
-const WAN_NAMES = ['WAN', 'WAN2', 'WAN3', 'WAN4'];
+const WAN_NAMES = ['WAN', '5G', 'WAN3', 'WAN4'];
 
 export class MockClient {
   constructor({ store, wans = ['wan'] }) {

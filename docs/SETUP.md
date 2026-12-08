@@ -69,7 +69,7 @@ TZ=Europe/Berlin                      # for "today" and the daily trend
 Optional, depending on your setup:
 
 ```ini
-WAN_INTERFACES=wan                    # interface key(s) of your WAN, e.g. wan,opt2 for dual WAN
+WAN_INTERFACES=wan                    # your WAN interface(s), e.g. wan,opt7 or wan,WAN5G for dual WAN
 LOCAL_NETS=2a02:1234:5678:100::/56    # your delegated IPv6 prefix, if any
 OPNSENSE_INSECURE=true                # default: accept the self-signed OPNsense certificate
 # OPNSENSE_CA=/certs/ca.pem           # better: trust your own CA (mount it in docker-compose.yml)
@@ -77,7 +77,7 @@ OPNSENSE_INSECURE=true                # default: accept the self-signed OPNsense
 
 The container stores its data in `./data` and makes that directory writable for itself on start (as uid/gid 1000, change with `PUID`/`PGID` if you want the files to belong to your own user).
 
-The interface key is the internal OPNsense name (`wan`, `lan`, `opt1`, ...), not the description you gave the interface. For a PPPoE uplink it is still `wan`.
+`WAN_INTERFACES` takes the internal OPNsense key (`wan`, `opt1`, `opt7`, ...) or the description you gave the interface (`WAN5G`; case, spaces and punctuation do not matter). OPNsense always calls the first WAN `wan` and every interface added later `optN`, whatever its description; for a PPPoE uplink the key is still `wan`. You find the key in the dashboard's Interfaces table (small, next to the name) or in the address bar on the interface's page in OPNsense (`interfaces.php?if=opt7`).
 
 With more than one WAN listed, the totals cover all of them, the Internet card shows each WAN's current rate and share, and a "Traffic per WAN" card splits the volume of the selected time range between them. Latency and packet loss are then shown per WAN as well. The dashboard assigns gateways to WANs from the gateway configuration; if it cannot read it, it goes by the gateway name (OPNsense names dynamic gateways after the interface, e.g. `WAN2_DHCP`). Restart the container after changing `WAN_INTERFACES`.
 
@@ -155,7 +155,7 @@ Then `docker compose up -d`. The format is explained at the top of the file and 
 | `HTTP 403` | Missing privilege, run the probe (step 4). |
 | `self-signed certificate` / `unable to verify` | Set `OPNSENSE_INSECURE=true` or provide `OPNSENSE_CA`. |
 | `timeout` / `ECONNREFUSED` | Wrong URL or port, or the Docker host may not reach the GUI. Test with `curl -k https://192.168.1.1` from the host. |
-| WAN shows 0 | `WAN_INTERFACES` does not match the interface key. The Interfaces table in the dashboard shows each interface with its key, and the probe prints the available keys. |
+| WAN shows 0, or a WAN is missing | An entry in `WAN_INTERFACES` matches neither an interface key nor a description. The footer shows which one, together with the available interfaces; so do the log and the probe. |
 | No domain names, only IPs | `Services: Unbound` privilege missing, clients use another DNS server, or browsers use DNS over HTTPS. |
 | Large "Not tracked" share | Many short-lived connections between state polls. Lower `POLL_STATES_MS` (e.g. `5000`). |
 | `cannot open /data/insight.db` / `unable to open database file` | The container fixes the owner of `./data` on start. This fails on NFS/CIFS mounts with root squash, or when you run the container with `user:`. Then run `sudo chown -R 1000:1000 ./data` on the host (or the `PUID`/`PGID` you set). On SELinux hosts (Fedora, RHEL) add `:Z` to the volume: `./data:/data:Z`. |
