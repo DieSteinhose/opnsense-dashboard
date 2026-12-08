@@ -30,6 +30,7 @@ const STRINGS = {
     'foot.since': 'Daten seit {v}', 'foot.dns': '{v} IP→Domain-Zuordnungen aus Unbound', 'foot.asn': '{v} ASN-Netzbereiche',
     'foot.asnOff': 'ASN-Lookup aus', 'foot.localNets': 'Lokale Netze: {v}', 'foot.errors': 'Fehler: {v}',
     'uptime.days': 'Tage', 'uptime.day': 'Tag',
+    'wan.title': 'Aufteilung nach WAN', 'wan.live': 'Anteil je WAN', 'wan.name': 'WAN', 'wan.total': 'Gesamt', 'wan.loss': '{v} % Verlust',
   },
   en: {
     'nav.overview': 'Overview', 'nav.traffic': 'Throughput', 'nav.services': 'Services', 'nav.clients': 'Clients', 'nav.system': 'System',
@@ -60,6 +61,7 @@ const STRINGS = {
     'foot.since': 'Data since {v}', 'foot.dns': '{v} IP→domain mappings from Unbound', 'foot.asn': '{v} ASN ranges',
     'foot.asnOff': 'ASN lookup off', 'foot.localNets': 'Local networks: {v}', 'foot.errors': 'Errors: {v}',
     'uptime.days': 'days', 'uptime.day': 'day',
+    'wan.title': 'Traffic per WAN', 'wan.live': 'Share per WAN', 'wan.name': 'WAN', 'wan.total': 'Total', 'wan.loss': '{v} % loss',
   },
 };
 

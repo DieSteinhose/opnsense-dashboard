@@ -31,6 +31,7 @@ export function createApi({ collector, store, classifier, dns, asn, config, vers
     return known.length ? known : config.wanInterfaces;
   };
   const now = () => Math.floor(Date.now() / 1000);
+  const ifaceName = (k) => collector.ifaces.get(k)?.name || k;
 
   const routes = {
     'GET /api/meta': () => ({
@@ -64,6 +65,15 @@ export function createApi({ collector, store, classifier, dns, asn, config, vers
         series: collector.live,
         interfaces: ifaces.map((i) => ({ ...i, today: per[i.key] || { rx: 0, tx: 0 } })),
         today: todayWan,
+        // per WAN: current rate and today's volume, so multi-WAN setups can show each uplink's share
+        wans: wan.map((k) => ({
+          key: k,
+          name: ifaceName(k),
+          rx: collector.ifaces.get(k)?.rxBps || 0,
+          tx: collector.ifaces.get(k)?.txBps || 0,
+          today: { rx: per[k]?.rx || 0, tx: per[k]?.tx || 0 },
+          gateways: collector.status.gateways.filter((g) => g.iface === k),
+        })),
         gateways: collector.status.gateways,
         system: collector.status.system,
         states: collector.status.states,
@@ -94,7 +104,10 @@ export function createApi({ collector, store, classifier, dns, asn, config, vers
         points.push([t * 1000, x ? (x.rx * 8) / r.step : 0, x ? (x.tx * 8) / r.step : 0, x?.rx || 0, x?.tx || 0]);
       }
       const total = rows.reduce((a, x) => ({ rx: a.rx + x.rx, tx: a.tx + x.tx }), { rx: 0, tx: 0 });
-      return { range: r.name, step: r.step, ifaces, points, total };
+      // volume per WAN over the same window (bytes), for the multi-WAN split
+      const per = Object.fromEntries(store.trafficPerIface(from, to + r.step).map((x) => [x.iface, x]));
+      const wans = wanKeys().map((k) => ({ key: k, name: ifaceName(k), rx: per[k]?.rx || 0, tx: per[k]?.tx || 0 }));
+      return { range: r.name, step: r.step, ifaces, points, total, wans };
     },
 
     'GET /api/daily': (q) => {

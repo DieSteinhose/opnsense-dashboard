@@ -67,6 +67,7 @@ await check('arp', () => client.arp(), (r) => ((Array.isArray(r) ? r : r?.rows |
 await check('ndp', () => client.ndp(), () => []);
 await check('interfaceConfig', () => client.interfaceConfig(), (r) => (Object.values(r || {}).some((d) => d?.ipv4?.[0]?.subnetbits) ? [] : ['no ipv4[].subnetbits found']));
 await check('gateways', () => client.gateways(), (r) => (Array.isArray(r?.items) ? [] : ['items missing']));
+await check('gatewayConfig', () => client.gatewayConfig(), (r) => (Array.isArray(r?.rows) && r.rows.every((g) => 'interface' in g) ? [] : ['rows[].interface missing']), { optional: true });
 await check('systemTime', () => client.systemTime(), (r) => (r?.uptime ? [] : ['uptime missing']));
 await check('systemResources', () => client.systemResources(), (r) => (r?.memory ? [] : ['memory missing']));
 await check('systemInformation', () => client.systemInformation(), (r) => (r?.versions ? [] : ['versions missing']));

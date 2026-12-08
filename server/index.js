@@ -21,7 +21,7 @@ const store = new Store(config.demo ? path.join(config.dataDir, 'demo') : config
 const dns = new DnsMap();
 const asn = config.asnLookup ? new AsnDb(config.dataDir, log) : null;
 const classifier = new Classifier(config.servicesFile, { dns, asn, lang: config.lang });
-const client = config.demo ? new MockClient({ store, wan: config.wanInterfaces[0] }) : new OpnsenseClient(config.opnsense);
+const client = config.demo ? new MockClient({ store, wans: config.wanInterfaces }) : new OpnsenseClient(config.opnsense);
 const collector = new Collector({ client, store, classifier, dns, config, log });
 const api = createApi({ collector, store, classifier, dns, asn, config, version: pkg.version });
 

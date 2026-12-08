@@ -135,6 +135,11 @@ export class OpnsenseClient {
     return this.get('routes/gateway/status');
   }
 
+  // {rows: [{name, interface, ipprotocol, ...}]}: configured and dynamic gateways with their interface key
+  gatewayConfig() {
+    return this.get('routing/settings/search_gateway');
+  }
+
   systemTime() {
     return this.get('diagnostics/system/system_time');
   }

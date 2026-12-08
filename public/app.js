@@ -115,6 +115,7 @@ function renderTick() {
       avg: fmtBits(avg),
     });
   }
+  if (last?.ifaces) updateWanRates(last.ifaces);
   for (const [key, sp] of ifSparks) {
     const pts = liveSeries.slice(-90).map((p) => p.ifaces?.[key] || [0, 0]);
     sp.update(pts.map((x) => x[0]), pts.map((x) => x[1]));
@@ -136,13 +137,25 @@ function gwClass(g) {
   return 'good';
 }
 
+const GW_RANK = { good: 0, '': 1, warn: 2, bad: 3 };
+const worstClass = (gws) => gws.map(gwClass).reduce((a, c) => (GW_RANK[c] > GW_RANK[a] ? c : a), 'good');
+
+// overall internet status: with several WANs, one WAN down means "degraded", all down "offline"
+function internetClass(gws) {
+  const perWan = (live?.wans || []).filter((w) => w.gateways?.length).map((w) => worstClass(w.gateways));
+  if (perWan.length < 2) return gws[0] ? gwClass(gws[0]) : null;
+  if (perWan.every((c) => c === 'bad')) return 'bad';
+  return perWan.some((c) => c !== 'good') ? 'warn' : 'good';
+}
+
 function renderLive() {
   if (!live) return;
   const gws = live.gateways || [];
   const gw = gws[0];
   const st = $('#wan-status');
-  st.className = 'status ' + gwClass(gw);
-  st.querySelector('span').textContent = gw ? t(`internet.${{ good: 'online', warn: 'degraded', bad: 'offline' }[gwClass(gw)]}`) : t('internet.noGateway');
+  const cls = internetClass(gws);
+  st.className = 'status ' + (cls || '');
+  st.querySelector('span').textContent = cls ? t(`internet.${{ good: 'online', warn: 'degraded', bad: 'offline' }[cls]}`) : t('internet.noGateway');
   $('#wan-latency').textContent = gw?.delay != null ? `${nf(1).format(gw.delay)} ms` : '–';
   $('#wan-loss').textContent = gw ? `${nf(1).format(gw.loss || 0)} %` : '–';
   $('#wan-gw').textContent = gw?.name || '–';
@@ -154,6 +167,7 @@ function renderLive() {
     $('#today-rx-s').textContent = t('tile.yesterday', { v: fmtBytes(yday.rx) });
     $('#today-tx-s').textContent = t('tile.yesterday', { v: fmtBytes(yday.tx) });
   }
+  renderWanLive();
   $('#states').textContent = nf(0).format(live.states || 0);
   $('#clients-online').textContent = nf(0).format(live.clientsOnline || 0);
 
@@ -196,6 +210,85 @@ function renderLive() {
       <span class="gw-v">${g.delay != null ? nf(1).format(g.delay) + ' ms' : ''} · ${nf(1).format(g.loss || 0)} %</span></div>`).join('');
 
   renderNow();
+}
+
+// ---------- multi-WAN ----------
+const wanColor = (i) => `--w${(i % 4) + 1}`;
+const multiWan = (wans) => (wans || []).length > 1;
+
+// hero: one row per WAN with its current rate and share of the total
+function renderWanLive() {
+  const wans = live?.wans || [];
+  const box = $('#wan-live');
+  box.hidden = !multiWan(wans);
+  if (box.hidden) {
+    $('.hero-meta').hidden = false;
+    return;
+  }
+  const sig = wans.map((w) => `${w.key}=${w.name}`).join('|');
+  if (box.dataset.sig !== sig) {
+    box.dataset.sig = sig;
+    box.innerHTML = wans.map((w, i) => `<div class="wl" data-key="${esc(w.key)}">
+        <span class="wl-n"><i style="background:var(${wanColor(i)})"></i><span title="${esc(w.key)}">${esc(w.name)}</span></span>
+        <span class="wl-v rx"></span><span class="wl-v tx"></span><span class="wl-gw"></span></div>`).join('');
+  }
+  // gateway health per WAN replaces the single latency/loss row once any gateway could be matched
+  const matched = wans.some((w) => w.gateways?.length);
+  $('.hero-meta').hidden = matched;
+  for (const w of wans) {
+    const el = document.querySelector(`#wan-live .wl[data-key="${CSS.escape(w.key)}"] .wl-gw`);
+    if (el) el.innerHTML = matched ? wanGatewayHtml(w.gateways || []) : '';
+  }
+  updateWanRates(Object.fromEntries(wans.map((w) => [w.key, [w.rx, w.tx]])));
+}
+
+// "● 9,3 ms · 0 % Verlust · WAN_PPPOE"; IPv4 gateway first, the dot shows the worst of the WAN's gateways
+function wanGatewayHtml(gws) {
+  if (!gws.length) return `<span class="status"><i></i></span><span>${t('internet.noGateway')}</span>`;
+  const main = gws.find((g) => !String(g.address || '').includes(':')) || gws[0];
+  const cls = worstClass(gws);
+  const state = t(`internet.${{ good: 'online', warn: 'degraded', bad: 'offline' }[cls] || 'online'}`);
+  const title = gws.map((g) => `${g.name}: ${g.label || g.status}${g.delay != null ? `, ${nf(1).format(g.delay)} ms` : ''}, ${nf(1).format(g.loss || 0)} %`).join('\n');
+  const parts = [
+    main.delay != null ? `${nf(1).format(main.delay)} ms` : '',
+    t('wan.loss', { v: nf(1).format(main.loss || 0) }),
+    esc(main.name),
+  ].filter(Boolean);
+  return `<span class="status ${cls}" title="${esc(state)}"><i></i></span><span title="${esc(title)}">${parts.join(' · ')}</span>`;
+}
+
+// rates: {ifaceKey: [rxBps, txBps]}, from /api/live or a stream tick
+function updateWanRates(rates) {
+  const wans = live?.wans || [];
+  if (!multiWan(wans)) return;
+  const r = (k) => rates[k] || [0, 0];
+  const sumRx = wans.reduce((a, w) => a + r(w.key)[0], 0);
+  const sumTx = wans.reduce((a, w) => a + r(w.key)[1], 0);
+  for (const w of wans) {
+    const row = document.querySelector(`#wan-live .wl[data-key="${CSS.escape(w.key)}"]`);
+    if (!row) continue;
+    const [rx, tx] = r(w.key);
+    row.querySelector('.rx').innerHTML = `<span class="arrow down">↓</span> ${fmtBits(rx)}<em>${pct(rx, sumRx)}</em>`;
+    row.querySelector('.tx').innerHTML = `<span class="arrow up">↑</span> ${fmtBits(tx)}<em>${pct(tx, sumTx)}</em>`;
+  }
+}
+
+// card: volume per WAN over the selected range, as split bars plus a table
+function renderWanSplit() {
+  const wans = history?.wans || [];
+  $('#sec-wan').hidden = !multiWan(wans);
+  if (!multiWan(wans)) return;
+  const tot = { rx: wans.reduce((a, w) => a + w.rx, 0), tx: wans.reduce((a, w) => a + w.tx, 0) };
+  const all = tot.rx + tot.tx;
+  const bar = (dir, label, arrow) => `<div class="wb">
+      <div class="wb-k"><span><span class="arrow ${dir === 'rx' ? 'down' : 'up'}">${arrow}</span> ${esc(label)}</span><b>${fmtBytes(tot[dir])}</b></div>
+      <div class="wb-bar">${wans.map((w, i) => (w[dir] > 0 ? `<i style="width:${((w[dir] / (tot[dir] || 1)) * 100).toFixed(2)}%;background:var(${wanColor(i)})" title="${esc(w.name)}: ${fmtBytes(w[dir])} (${pct(w[dir], tot[dir])})"></i>` : '')).join('')}</div>
+    </div>`;
+  $('#wan-bars').innerHTML = bar('rx', t('internet.download'), '↓') + bar('tx', t('internet.upload'), '↑');
+  const cell = (v, total) => `<td class="num">${fmtBytes(v)}<span class="p">${pct(v, total)}</span></td>`;
+  $('#wan-body').innerHTML = wans.map((w, i) => `<tr>
+      <td><span class="if-name"><i class="wan-sw" style="background:var(${wanColor(i)})"></i><span>${esc(w.name)}</span><span class="muted small">${w.name.toLowerCase() === w.key ? '' : esc(w.key)}</span></span></td>
+      ${cell(w.rx, tot.rx)}${cell(w.tx, tot.tx)}${cell(w.rx + w.tx, all)}</tr>`).join('');
 }
 
 // ---------- top lists ----------
@@ -381,6 +474,7 @@ async function loadBreakdowns() {
 async function loadHistory() {
   history = await get(`/api/history?range=${ui.range}`);
   renderHistory();
+  renderWanSplit();
 }
 async function loadDaily() {
   daily = await get(`/api/daily?days=${ui.dailyDays}`);

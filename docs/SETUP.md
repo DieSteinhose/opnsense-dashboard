@@ -79,6 +79,8 @@ The container stores its data in `./data` and makes that directory writable for 
 
 The interface key is the internal OPNsense name (`wan`, `lan`, `opt1`, ...), not the description you gave the interface. For a PPPoE uplink it is still `wan`.
 
+With more than one WAN listed, the totals cover all of them, the Internet card shows each WAN's current rate and share, and a "Traffic per WAN" card splits the volume of the selected time range between them. Latency and packet loss are then shown per WAN as well. The dashboard assigns gateways to WANs from the gateway configuration; if it cannot read it, it goes by the gateway name (OPNsense names dynamic gateways after the interface, e.g. `WAN2_DHCP`). Restart the container after changing `WAN_INTERFACES`.
+
 ## Step 3: Start it
 
 ```bash

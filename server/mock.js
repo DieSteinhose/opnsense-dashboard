@@ -116,13 +116,21 @@ function activeFactor(session, idx, tsSec) {
   return 0.6 + 0.4 * rand(slot + idx * 101 + Math.floor(tsSec / 20));
 }
 
+// share of the internet traffic per WAN when more than one is configured (load balancing)
+const WAN_WEIGHTS = [0.68, 0.32, 0.18, 0.1];
+const WAN_NAMES = ['WAN', 'WAN2', 'WAN3', 'WAN4'];
+
 export class MockClient {
-  constructor({ store, wan = 'wan' }) {
+  constructor({ store, wans = ['wan'] }) {
     this.store = store;
-    this.wan = wan;
+    this.wans = wans.length ? wans : ['wan'];
+    const sum = this.wans.reduce((a, _, i) => a + (WAN_WEIGHTS[i] ?? 0.1), 0);
+    this.weights = this.wans.map((_, i) => (WAN_WEIGHTS[i] ?? 0.1) / sum);
+    this.iot = ['opt1', 'opt2', 'opt3', 'opt4', 'opt5'].find((k) => !this.wans.includes(k));
     this.start = Date.now();
     this.last = Date.now() / 1000;
-    this.counters = { [wan]: [9.1e12, 6.4e11], lan: [6.3e11, 8.9e12], opt1: [2.1e9, 1.8e9] };
+    this.counters = { lan: [6.3e11, 8.9e12], [this.iot]: [2.1e9, 1.8e9] };
+    this.wans.forEach((k, i) => (this.counters[k] = [9.1e12 * this.weights[i], 6.4e11 * this.weights[i]]));
     this.conns = SESSIONS.map((s, i) => ({ idx: i, id: this.newId(), bytes: [0, 0], since: Date.now() / 1000 }));
     if (!store.kv('demoSeeded')) this.seed();
   }
@@ -155,19 +163,28 @@ export class MockClient {
     });
     // ~6 % of traffic belongs to short lived connections the state poll never sees
     const extraD = down * 0.06 + 40e3 * dt, extraU = up * 0.06 + 15e3 * dt;
-    this.counters[this.wan][0] += down + extraD;
-    this.counters[this.wan][1] += up + extraU;
+    // the balancer splits by connection, so the share wobbles a bit around its weight
+    const wobble = this.wans.length > 1 ? 0.12 * Math.sin(now / 47) : 0;
+    this.wans.forEach((k, i) => {
+      const w = this.weights[i] + (i === 0 ? wobble : i === 1 ? -wobble : 0);
+      this.counters[k][0] += (down + extraD) * w;
+      this.counters[k][1] += (up + extraU) * w;
+    });
     this.counters.lan[0] += up + extraU;
     this.counters.lan[1] += down + extraD;
-    this.counters.opt1[0] += iot * 0.5 + 500 * dt;
-    this.counters.opt1[1] += iot * 0.5 + 800 * dt;
+    this.counters[this.iot][0] += iot * 0.5 + 500 * dt;
+    this.counters[this.iot][1] += iot * 0.5 + 800 * dt;
   }
 
   async interfaceTraffic() {
     this.advance();
     const it = (name, [rx, tx]) => ({ name, 'bytes received': String(Math.round(rx)), 'bytes transmitted': String(Math.round(tx)), 'packets received': '0', 'packets transmitted': '0' });
     return {
-      interfaces: { [this.wan]: it('WAN', this.counters[this.wan]), lan: it('LAN', this.counters.lan), opt1: it('IoT', this.counters.opt1) },
+      interfaces: {
+        ...Object.fromEntries(this.wans.map((k, i) => [k, it(WAN_NAMES[i] || k.toUpperCase(), this.counters[k])])),
+        lan: it('LAN', this.counters.lan),
+        [this.iot]: it('IoT', this.counters[this.iot]),
+      },
       time: Date.now() / 1000,
     };
   }
@@ -265,9 +282,16 @@ export class MockClient {
       items: [
         { name: 'WAN_PPPOE', address: '62.155.244.1', status: 'none', status_translated: 'Online', delay: `${(8.5 + Math.sin(t / 60) * 1.5 + Math.random()).toFixed(1)} ms`, stddev: '0.6 ms', loss: '0.0 %' },
         { name: 'WAN_PPPOE6', address: 'fe80::1', status: 'none', status_translated: 'Online', delay: `${(9.4 + Math.random()).toFixed(1)} ms`, stddev: '0.8 ms', loss: '0.0 %' },
+        ...this.wans.slice(1).map((k, i) => ({ name: `${WAN_NAMES[i + 1] || k.toUpperCase()}_DHCP`, address: `100.64.${i}.1`, status: 'none', status_translated: 'Online', delay: `${(21 + Math.random() * 4).toFixed(1)} ms`, stddev: '2.1 ms', loss: '0.0 %' })),
       ],
       status: 'ok',
     };
+  }
+
+  async gatewayConfig() {
+    const gws = (await this.gateways()).items;
+    // the IPv4/IPv6 PPPoE gateways belong to the first WAN, the others to the following ones
+    return { rows: gws.map((g, i) => ({ name: g.name, interface: this.wans[Math.max(0, i - 1)], ipprotocol: g.address.includes(':') ? 'inet6' : 'inet' })) };
   }
 
   async systemTime() {
@@ -324,11 +348,13 @@ export class MockClient {
         const extraD = down * 0.06 + 40e3 * 60, extraU = up * 0.06 + 15e3 * 60;
         const totalD = down + extraD, totalU = up + extraU;
         const hour = h - (h % 3600);
-        if (h >= minFrom) {
-          this.store.stmt.min.run(h, this.wan, Math.round(totalD), Math.round(totalU));
-          this.store.stmt.min.run(h, 'lan', Math.round(totalU), Math.round(totalD));
-        }
-        this.store.stmt.hour.run(hour, this.wan, Math.round(totalD), Math.round(totalU));
+        this.wans.forEach((k, i) => {
+          const shift = this.wans.length > 1 ? 0.08 * Math.sin(h / 7200) : 0; // moves between the first two WANs, total stays exact
+          const w = this.weights[i] + (i === 0 ? shift : i === 1 ? -shift : 0);
+          if (h >= minFrom) this.store.stmt.min.run(h, k, Math.round(totalD * w), Math.round(totalU * w));
+          this.store.stmt.hour.run(hour, k, Math.round(totalD * w), Math.round(totalU * w));
+        });
+        if (h >= minFrom) this.store.stmt.min.run(h, 'lan', Math.round(totalU), Math.round(totalD));
         this.store.stmt.hour.run(hour, 'lan', Math.round(totalU), Math.round(totalD));
         for (const v of Object.values(flows)) this.store.addFlow(hour, v.kind, v.key, v.label, v.extra, v.rx, v.tx);
       }

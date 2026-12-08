@@ -117,3 +117,44 @@ test('names from the top-talker list also label "Top clients" (MAC keyed), even 
   assert.equal(col.clientByKey('aa:bb:cc:00:00:44').name, 'laptop'); // survives the failed lookup
   clearTimeout(col.nameTimer);
 });
+
+test('multi-WAN: live rates and range volume are reported per WAN and add up to the total', async () => {
+  const { createApi } = await import('../server/api.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'insight-'));
+  const store = new Store(dir);
+  const ts = Math.floor(Date.now() / 1000) - 120;
+  store.tx(() => {
+    store.addTraffic(ts, 'wan', 700, 70);
+    store.addTraffic(ts, 'opt2', 300, 30);
+    store.addTraffic(ts, 'lan', 100, 1000);
+  });
+  const ifaces = new Map([
+    ['wan', { key: 'wan', name: 'Glasfaser', wan: true, rxBps: 8e6, txBps: 1e6 }],
+    ['opt2', { key: 'opt2', name: 'LTE', wan: true, rxBps: 2e6, txBps: 5e5 }],
+    ['lan', { key: 'lan', name: 'LAN', wan: false, rxBps: 1, txBps: 1 }],
+  ]);
+  const collector = { ifaces, live: [], status: { gateways: [], system: {}, states: 0 }, topTalkers: { clients: [] }, liveFlows: { clients: [] }, flush() {}, clientByKey: () => ({}), clientInfo: () => ({}) };
+  const api = createApi({ collector, store, classifier: {}, dns: {}, config: { ...config, wanInterfaces: ['wan', 'opt2'] }, version: 't' });
+  const live = api('GET', '/api/live', {});
+  assert.deepEqual(live.wans.map((w) => [w.key, w.name, w.rx, w.today.rx]), [['wan', 'Glasfaser', 8e6, 700], ['opt2', 'LTE', 2e6, 300]]);
+  assert.deepEqual(live.today, { rx: 1000, tx: 100 });
+  const hist = api('GET', '/api/history', { range: '1h' });
+  assert.deepEqual(hist.wans.map((w) => [w.key, w.rx, w.tx]), [['wan', 700, 70], ['opt2', 300, 30]]);
+  assert.deepEqual(hist.total, { rx: 1000, tx: 100 });
+});
+
+test('gateways are matched to their WAN: from the gateway config, else by the dynamic gateway name', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'insight-'));
+  const store = new Store(dir);
+  const dns = new DnsMap();
+  const classifier = new Classifier(path.join(ROOT, 'config/services.json'), { dns, asn: null });
+  const col = new Collector({ client: {}, store, classifier, dns, config, log: { warn() {}, info() {} } });
+  col.ifaces.set('wan', { key: 'wan', name: 'WAN', wan: true });
+  col.ifaces.set('opt2', { key: 'opt2', name: 'LTE Backup', wan: true });
+  col.gwIfaces.set('MY_FIBRE', 'wan');
+  assert.equal(col.gatewayIface('MY_FIBRE'), 'wan'); // configured name, no naming pattern needed
+  assert.equal(col.gatewayIface('WAN_PPPOE6'), 'wan');
+  assert.equal(col.gatewayIface('LTE_BACKUP_DHCP'), 'opt2'); // description with a space
+  assert.equal(col.gatewayIface('OPT2'), 'opt2');
+  assert.equal(col.gatewayIface('SOMETHING_ELSE'), null);
+});

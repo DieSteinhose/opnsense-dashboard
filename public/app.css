@@ -23,6 +23,8 @@
   --c1: #3987e5; --c2: #d95926; --c3: #199e70; --c4: #c98500;
   --c5: #d55181; --c6: #008300; --c7: #9085e9; --c8: #e66767;
   --other: #5b616b;
+  /* one identity color per WAN, kept apart from the download/upload blue and green */
+  --w1: var(--c7); --w2: var(--c4); --w3: var(--c5); --w4: var(--c2);
   --tip-bg: #23262c;
   --radius: 12px;
   --shadow: 0 1px 0 rgba(255, 255, 255, 0.02) inset;
@@ -53,6 +55,7 @@
 }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html { scroll-behavior: smooth; }
 body {
   margin: 0;
@@ -149,6 +152,27 @@ h2 { font-size: 14px; font-weight: 600; margin: 0; letter-spacing: 0.01em; }
 .tile-v small { font-size: 14px; color: var(--text-2); font-weight: 500; margin-left: 3px; }
 .tile-s { color: var(--muted); font-size: 12px; margin-top: 2px; }
 .tile-s .up-good { color: var(--good); }
+
+/* multi-WAN: live share in the hero, volume split card */
+.wan-live { grid-column: 1 / -1; display: grid; gap: 8px; margin: 4px 0 8px; }
+.wl { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 1px 12px; align-items: baseline; font-size: 13px; }
+.wl-gw { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; padding-left: 16px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 0; }
+.wl-gw span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wl-gw:empty { display: none; }
+.wl-n { display: flex; align-items: center; gap: 7px; min-width: 0; color: var(--text-2); }
+.wl-n span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wl-n i, .wan-sw { width: 9px; height: 9px; border-radius: 3px; flex: none; display: inline-block; }
+.wl-v { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 9.5em; }
+.wl-v em, .wantable .p { font-style: normal; color: var(--muted); font-size: 12px; margin-left: 6px; display: inline-block; min-width: 3.6em; text-align: right; }
+.wan-body { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 8px 24px; padding: 0 16px 10px; align-items: center; }
+.wan-body .table-scroll { padding: 0; }
+.wan-bars { display: grid; gap: 12px; }
+.wb-k { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 12px; color: var(--text-2); margin-bottom: 5px; }
+.wb-k .arrow, .wl-v .arrow { font-size: 13px; }
+.wb-k b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.wb-bar { display: flex; gap: 2px; height: 12px; border-radius: 6px; overflow: hidden; background: var(--grid); }
+.wb-bar i { display: block; height: 100%; min-width: 2px; }
+.wantable .wan-sw { vertical-align: -1px; }
 
 /* charts */
 .chart-wrap { position: relative; height: 220px; margin: 0 8px 4px; }
@@ -254,6 +278,16 @@ h2 { font-size: 14px; font-weight: 600; margin: 0; letter-spacing: 0.01em; }
   .chart-wrap.donut { margin: 0 auto; }
   .big { font-size: 24px; }
   .iftable .spark-col, .iftable td:last-child { display: none; }
+  .wantable td:last-child { display: table-cell; }
+  .wan-body { grid-template-columns: 1fr; }
+  /* phone: WAN name on its own line, rates below; table shares under the values */
+  .wl { grid-template-columns: 1fr 1fr; gap: 0 12px; padding-top: 4px; }
+  .wl-n { grid-column: 1 / -1; }
+  .wl-v { min-width: 0; text-align: left; }
+  .wl-v.tx { text-align: right; }
+  .wantable td, .wantable th { padding-left: 6px; padding-right: 6px; }
+  .wantable .p { display: block; margin-left: 0; }
+  .wantable .if-name .muted { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .meter-bar i { transition: none; } }
-@media (forced-colors: active) { .tl-bar i, .lg, .legend-list i { forced-color-adjust: none; } }
+@media (forced-colors: active) { .tl-bar i, .lg, .legend-list i, .wl-n i, .wan-sw, .wb-bar i { forced-color-adjust: none; } }

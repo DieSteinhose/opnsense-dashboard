@@ -29,6 +29,7 @@ export class Collector extends EventEmitter {
     this.liveFlows = { ts: 0, services: [], clients: [], categories: [], dests: [] };
     this.topTalkers = { ts: 0, clients: [] };
     this.status = { gateways: [], system: {}, info: {}, states: 0, statesLimit: null };
+    this.gwIfaces = new Map(); // gateway name -> interface key, from the gateway configuration
     this.health = {}; // endpoint -> {ok, error, ts}
     this.timers = [];
   }
@@ -84,12 +85,17 @@ export class Collector extends EventEmitter {
 
   // --- interface metadata, local networks, ARP --------------------------------
   async pollMeta() {
-    const [cfg, arp, info, ndp] = await Promise.allSettled([
+    const [cfg, arp, info, ndp, gwc] = await Promise.allSettled([
       this.client.interfaceConfig(),
       this.client.arp(),
       this.client.systemInformation(),
       this.client.ndp(),
+      this.client.gatewayConfig(),
     ]);
+    // optional: without it gateways are matched to interfaces by name (see gatewayIface)
+    if (gwc.status === 'fulfilled') {
+      for (const r of gwc.value?.rows || []) if (r?.name && r.interface) this.gwIfaces.set(String(r.name), String(r.interface));
+    }
     if (cfg.status === 'fulfilled' && cfg.value && typeof cfg.value === 'object') {
       for (const dev of Object.values(cfg.value)) {
         for (const a of [...(dev?.ipv4 || []), ...(dev?.ipv6 || [])]) {
@@ -128,6 +134,20 @@ export class Collector extends EventEmitter {
     }
     if (info.status === 'fulfilled' && info.value) this.status.info = info.value;
     if (cfg.status === 'rejected' && arp.status === 'rejected') throw cfg.reason;
+  }
+
+  // which interface a gateway belongs to, so multi-WAN setups can show latency per WAN
+  gatewayIface(name) {
+    const known = this.gwIfaces.get(name);
+    if (known) return known;
+    // dynamic gateways are named after the interface description: "WAN2_DHCP", "WAN_PPPOE6", "LTE_GW"
+    const norm = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]+/g, '_');
+    const full = norm(name);
+    const prefix = full.replace(/_[A-Z0-9]+$/, '');
+    for (const want of [full, prefix]) {
+      for (const i of this.ifaces.values()) if (norm(i.name) === want || norm(i.key) === want) return i.key;
+    }
+    return null;
   }
 
   clientInfo(ip) {
@@ -403,6 +423,7 @@ export class Collector extends EventEmitter {
     if (gw.status === 'fulfilled') {
       this.status.gateways = (gw.value?.items || []).map((g) => ({
         name: g.name,
+        iface: this.gatewayIface(g.name),
         address: g.address,
         status: g.status,
         label: g.status_translated || g.status,

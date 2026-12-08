@@ -17,7 +17,7 @@ A statistics dashboard for OPNsense in the style of the UniFi Network dashboard:
 | IP → network / country | free iptoasn.com database, local, refreshed weekly |
 | Host names, vendors, IPv4 and IPv6 of one device merged | `diagnostics/interface/get_arp` + `get_ndp` (by MAC address) |
 | "Active now" clients | `diagnostics/traffic/top` (iftop) |
-| Latency, packet loss, gateways | `routes/gateway/status` |
+| Latency, packet loss, gateways | `routes/gateway/status`, plus `routing/settings/search_gateway` to assign gateways to WANs (optional) |
 | Uptime, load, memory, version | `diagnostics/system/*` |
 
 **No plugins required.** Everything above comes from OPNsense core. The only requirement is that Unbound is the DNS resolver (the default); otherwise domain names are missing and traffic is attributed by port and ASN only.
@@ -96,7 +96,7 @@ The dashboard needs an API key of a dedicated user with these privileges: `Repor
 | `OPNSENSE_URL` | | e.g. `https://192.168.1.1` |
 | `OPNSENSE_KEY` / `OPNSENSE_SECRET` | | API key |
 | `OPNSENSE_INSECURE` | `true` | accept a self-signed certificate; setting `OPNSENSE_CA` is better |
-| `WAN_INTERFACES` | `wan` | OPNsense interface keys of the WANs, comma separated |
+| `WAN_INTERFACES` | `wan` | OPNsense interface keys of the WANs, comma separated; with more than one the dashboard also shows each WAN's share |
 | `LOCAL_NETS` | auto | additional local networks (CIDR) |
 | `ASN_LOOKUP` | `true` | load the iptoasn.com database |
 | `POLL_STATES_MS` | `15000` | state poll interval |

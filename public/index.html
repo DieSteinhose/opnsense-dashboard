@@ -57,6 +57,7 @@
             <div class="rate-line"><span class="arrow up" aria-hidden="true">↑</span><span class="big" id="wan-tx">–</span></div>
             <div class="rate-label" data-i18n="internet.upload"></div>
           </div>
+          <div class="wan-live" id="wan-live" data-i18n-label="wan.live" hidden></div>
           <div class="hero-meta">
             <div><span class="k" data-i18n="internet.latency"></span><span class="v" id="wan-latency">–</span></div>
             <div><span class="k" data-i18n="internet.loss"></span><span class="v" id="wan-loss">–</span></div>
@@ -72,6 +73,20 @@
       <section class="card tile"><div class="tile-k" data-i18n="tile.states"></div><div class="tile-v" id="states">–</div><div class="tile-s" id="states-s" data-i18n="tile.statesSub"></div></section>
       <section class="card tile"><div class="tile-k" data-i18n="tile.clients"></div><div class="tile-v" id="clients-online">–</div><div class="tile-s" data-i18n="tile.clientsSub"></div></section>
       </div>
+
+      <!-- Multi-WAN: volume per uplink, only shown with more than one WAN -->
+      <section class="card span-12" id="sec-wan" aria-labelledby="h-wan" hidden>
+        <div class="card-head"><h2 id="h-wan" data-i18n="wan.title"></h2><span class="muted small range-label"></span></div>
+        <div class="wan-body">
+          <div class="wan-bars" id="wan-bars"></div>
+          <div class="table-scroll">
+            <table class="iftable wantable">
+              <thead><tr><th data-i18n="wan.name"></th><th class="num" data-i18n="internet.download"></th><th class="num" data-i18n="internet.upload"></th><th class="num" data-i18n="wan.total"></th></tr></thead>
+              <tbody id="wan-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
 
       <!-- Throughput -->
       <section class="card span-8" id="sec-traffic" aria-labelledby="h-traffic">
