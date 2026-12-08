@@ -443,7 +443,7 @@ function renderFoot() {
   parts.push(t('foot.localNets', { v: `<b>${esc(meta.features.localNets.join(', ') || '–')}</b>` }));
   const bad = Object.entries(meta.health || {}).filter(([, h]) => !h.ok);
   if (bad.length) parts.push(`<span class="warn">${t('foot.errors', { v: bad.map(([k, h]) => `${esc(k)} (${esc(h.error)})`).join(', ') })}</span>`);
-  parts.push(`v${esc(meta.version)}`);
+  parts.push(`v${esc(meta.version)}${meta.revision ? ` · ${esc(meta.revision)}` : ''}`);
   $('#foot').innerHTML = parts.map((p) => `<span>${p}</span>`).join('');
 }
 

@@ -21,6 +21,10 @@ COPY config ./config
 COPY scripts ./scripts
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
+# commit the image was built from, shown in the dashboard footer (set by the CI build)
+ARG GIT_SHA=
+ENV GIT_SHA=$GIT_SHA
+
 VOLUME /data
 EXPOSE 8080
 # no USER here: the entrypoint fixes /data ownership as root, then drops to PUID:PGID

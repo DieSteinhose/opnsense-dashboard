@@ -12,6 +12,22 @@ import { Collector } from './collector.js';
 import { createApi } from './api.js';
 
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+const revision = (process.env.GIT_SHA || gitHead() || '').slice(0, 7);
+
+// commit of a local checkout (the Docker image gets it via GIT_SHA instead)
+function gitHead() {
+  try {
+    const git = path.join(ROOT, '.git');
+    const head = fs.readFileSync(path.join(git, 'HEAD'), 'utf8').trim();
+    if (!head.startsWith('ref: ')) return head;
+    const ref = head.slice(5);
+    if (fs.existsSync(path.join(git, ref))) return fs.readFileSync(path.join(git, ref), 'utf8').trim();
+    const packed = fs.readFileSync(path.join(git, 'packed-refs'), 'utf8');
+    return packed.split('\n').find((l) => l.endsWith(' ' + ref))?.split(' ')[0] || '';
+  } catch {
+    return '';
+  }
+}
 const log = {
   info: (...a) => console.log(new Date().toISOString(), ...a),
   warn: (...a) => console.warn(new Date().toISOString(), ...a),
@@ -23,7 +39,7 @@ const asn = config.asnLookup ? new AsnDb(config.dataDir, log) : null;
 const classifier = new Classifier(config.servicesFile, { dns, asn, lang: config.lang });
 const client = config.demo ? new MockClient({ store, wans: config.wanInterfaces }) : new OpnsenseClient(config.opnsense);
 const collector = new Collector({ client, store, classifier, dns, config, log });
-const api = createApi({ collector, store, classifier, dns, asn, config, version: pkg.version });
+const api = createApi({ collector, store, classifier, dns, asn, config, version: pkg.version, revision });
 
 const PUBLIC = path.join(ROOT, 'public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json', '.ico': 'image/x-icon' };
@@ -77,7 +93,7 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(config.port, config.host, async () => {
-  log.info(`[http] OPNsense Insight ${pkg.version} on http://${config.host}:${config.port}${config.demo ? ' (DEMO mode)' : ''}, language ${config.lang}`);
+  log.info(`[http] OPNsense Insight ${pkg.version}${revision ? ` (${revision})` : ''} on http://${config.host}:${config.port}${config.demo ? ' (DEMO mode)' : ''}, language ${config.lang}`);
   if (asn) asn.init(); // runs in the background, lookups start once loaded
   await collector.start();
 });

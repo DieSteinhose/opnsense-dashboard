@@ -25,7 +25,7 @@ function startOfLocalDay(date) {
   return Math.floor(d.getTime() / 1000);
 }
 
-export function createApi({ collector, store, classifier, dns, asn, config, version }) {
+export function createApi({ collector, store, classifier, dns, asn, config, version, revision = '' }) {
   const wanKeys = () => {
     const known = [...collector.ifaces.values()].filter((i) => i.wan).map((i) => i.key);
     return known.length ? known : config.wanInterfaces;
@@ -36,6 +36,7 @@ export function createApi({ collector, store, classifier, dns, asn, config, vers
   const routes = {
     'GET /api/meta': () => ({
       version,
+      revision,
       demo: config.demo,
       lang: config.lang,
       hostname: collector.status.info?.name || '',
